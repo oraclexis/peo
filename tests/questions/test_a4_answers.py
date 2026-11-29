@@ -54,3 +54,10 @@ def test_a_known_answer_the_bank_does_not_carry_yet_is_checked_as_boolean_or_tex
         validate_answers(BANK, {"q.refactoring": 3}, {"q.refactoring"})
     with pytest.raises(AnswerError):
         validate_answers(BANK, {"q.refactoring": True})
+
+
+def test_an_inputs_key_that_is_not_a_question_is_rejected():
+    with pytest.raises(AnswerError) as raised:
+        validate_answers(BANK, {"_inputs": {"q.nope": FP}})
+    assert raised.value.code == "E_USAGE" and "q.nope" not in str(raised.value)
+    validate_answers(BANK, {"_inputs": {"q.t": FP}})

@@ -262,7 +262,8 @@ def validate_answers(bank, answers: dict, read: frozenset[str] | set[str] = froz
     for key, value in answers.items():
         if key == RESERVED:
             if not (isinstance(value, dict) and all(
-                    isinstance(v, str) and FINGERPRINT.match(v) for v in value.values())):
+                    k in by_id and isinstance(v, str) and FINGERPRINT.match(v)
+                    for k, v in value.items())):
                 raise AnswerError(RESERVED, "must map question identifiers to fingerprints")
             continue
         question = by_id.get(key)

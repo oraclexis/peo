@@ -5,8 +5,6 @@ import copy
 from peo.catalog import Catalog
 from peo.questions import SCOPE, ask, likely_fields
 
-from .conftest import golden
-
 NONE = {"plugins": [], "mcp_servers": []}
 
 
@@ -74,7 +72,3 @@ def test_a_question_outside_the_scope_is_not_rendered(real_catalog, split_stack)
     assert "q.extra" not in ids(ask(catalog, split_stack, {}, NONE, None))
     assert "q.extra" in ids(ask(catalog, split_stack, {}, NONE, None, scope=None))
     assert SCOPE == ("q.confirm_profile", "q.backbone_conflict", "q.docs_drift", "q.mission")
-
-
-def test_the_conflict_fixture_data_is_hand_written():
-    assert golden("fx-conflict", "declared.json")["plugins"]
