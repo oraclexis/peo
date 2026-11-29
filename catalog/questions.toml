@@ -1,0 +1,58 @@
+# Question bank (spec 13 section 7). Rounds 1 and 2 of the MVP; the other questions follow.
+# q.confirm_profile and q.backbone_conflict: the real condition is computed by peo.questions
+# (13 section 7.2), the bank only says `true`.
+
+[[questions]]
+id      = "q.confirm_profile"
+round   = 1
+kind    = "choice"
+feeds   = ["answers['q.confirm_profile']"]
+ask_if  = "true"
+text    = "Some findings are likely, not certain: {likely_fields}. Confirm them?"
+[[questions.options]]
+value  = "confirmed"
+label  = "Confirm"
+detail = "Use these findings as they are"
+recommend_if = "true"
+[[questions.options]]
+value  = "review"
+label  = "Review them"
+detail = "Go through each finding before continuing"
+
+[[questions]]
+id      = "q.backbone_conflict"
+round   = 1
+kind    = "choice"
+feeds   = ["backbone.id"]
+ask_if  = "true"
+text    = "Another methodology backbone is already declared in this project. Which backbone should PEO use?"
+[[questions.options]]
+value  = "speckit-egm-mattpocock"
+label  = "PEO default backbone"
+detail = "Spec Kit, EGM and Matt Pocock's skills; an alternative plugin already installed is left in place"
+recommend_if = "true"
+
+[[questions]]
+id      = "q.docs_drift"
+round   = 1
+kind    = "choice"
+feeds   = ["answers['q.docs_drift']"]
+ask_if  = "profile.docs_drift != []"
+text    = "The docs seem out of date with the code ({drift_summary}). How should PEO treat them?"
+[[questions.options]]
+value  = "fix"
+label  = "Plan corrections"
+detail = "The plan lists one correction per finding"
+recommend_if = "true"
+[[questions.options]]
+value  = "ignore"
+label  = "Ignore"
+detail = "Keep the docs as they are"
+
+[[questions]]
+id      = "q.mission"
+round   = 2
+kind    = "text"
+feeds   = ["project.mission"]
+ask_if  = "true"
+text    = "In a sentence or two, what is this project for?"

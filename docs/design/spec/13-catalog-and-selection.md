@@ -240,18 +240,20 @@ detail = "Gate G5 will be skipped until a command exists"
 
 Règles de validation (`catalog validate`) :
 
-1. Chaque champ de `feeds` doit être lu par au moins une expression du catalogue, une recette ou un champ de `peo.toml` consommé par le CLI (décision S-5). Sinon la question est rejetée. Champs de `peo.toml` consommés par le CLI (précisé le 2026-11-18, R4a) : `project.mission`, `project.languages.artifacts`, `commands.verify`, `gates.mode`, `backbone.id` ; un champ de `answers` est consommé si une expression lit `answers['<id>']`. Ajouter un champ à cette liste est une modification de cette section.
+1. Chaque champ de `feeds` doit être lu par au moins une expression du catalogue, une recette ou un champ de `peo.toml` consommé par le CLI (décision S-5). Sinon la question est rejetée. Champs de `peo.toml` consommés par le CLI (précisé le 2026-11-18, R4a) : `project.mission`, `project.languages.artifacts`, `commands.verify`, `gates.mode`, `backbone.id` ; un champ de `answers` est consommé si une expression lit `answers['<id>']`, ou s'il figure dans la liste suivante (ajoutée le 2026-11-29, R4c) : `answers['q.confirm_profile']` (confirmation des hypothèses, lue par le plan) et `answers['q.docs_drift']` (actions de correction du Planner, R5). Ajouter un champ à ces listes est une modification de cette section.
 2. Au plus 4 options ; la recommandée en premier à l'affichage.
 3. Les textes sont en anglais dans le catalogue ; la skill les reformule dans la langue de l'utilisateur.
+
+Réponses (précisé le 2026-11-29, R4c) : la valeur dépend du genre. `confirm` : un booléen. `choice` : la valeur (`value`) d'une des options ; pour `q.backbone_conflict`, une chaîne que le Selector valide (`E_BACKBONE_UNKNOWN`). `text` : une chaîne de 1 à 2000 caractères, sans caractère de contrôle (sauf le saut de ligne) et sans point de code bidirectionnel de la section 1. Un identifiant absent de la banque est une erreur d'usage (`E_USAGE`, code 2) ; le message nomme l'identifiant, jamais la valeur. Une réponse à une question de la banque qui n'est pas posée est acceptée (reconfiguration). `peo questions` et `peo select` appliquent la même validation. Les textes de question peuvent porter des gabarits `{likely_fields}` et `{drift_summary}` résolus depuis le profil ; sans valeur, `unknown`.
 
 ### 7.2 Questions du MVP
 
 | Id | Tour | Posée si | Alimente |
 |---|---|---|---|
-| `q.confirm_profile` | 1 | toujours, si au moins un `likely` influence la sélection | confirmation des hypothèses |
-| `q.backbone_conflict` | 1 | un socle alternatif figure dans les déclarations suivies du projet ou dans `profile.present_tools` (entrées du Selector : le profil, pas la machine ; spec 14 §3.4 ; H27, révisé le 2026-11-14). Actif ailleurs (vue observée, la machine lue par le Planner), il n'est pas vu par le Selector : c'est le Planner qui arrête le plan (spec 14 §2.4) | `backbone.id` (en R4b : confirmation du socle par défaut) |
+| `q.confirm_profile` | 1 | toujours, si au moins un `likely` influence la sélection : un champ de décision du profil de confiance `likely`, dont le chemin est lu par une expression du catalogue (une expression qui lit `profile.a.b` couvre `profile.a.b` et ses descendants ; `.value` et `.confidence` finaux et les indices de liste sont ignorés ; les questions autres que celle-ci comptent). Genre `choice`, options `confirmed` (recommandée) et `review` (précisé le 2026-11-29, R4c) | confirmation des hypothèses |
+| `q.backbone_conflict` | 1 | un socle alternatif figure dans les déclarations suivies du projet ou dans `profile.present_tools` (entrées du Selector : le profil, pas la machine ; spec 14 §3.4 ; H27, révisé le 2026-11-14). Actif ailleurs (vue observée, la machine lue par le Planner), il n'est pas vu par le Selector : c'est le Planner qui arrête le plan (spec 14 §2.4) | `backbone.id` (en R4b : confirmation du socle par défaut). La banque porte `ask_if = "true"` : la condition réelle est calculée par la reconnaissance du Selector (`declared_backbones`, 8.1 étape 1), pas par une expression sur `present_tools` (précisé le 2026-11-29, R4c) |
 | `q.docs_drift` | 1 | au moins un constat de dérive (questions regroupées en une seule) | actions de correction dans le plan |
-| `q.mission` | 2 | toujours (texte libre ; recommandation tirée du premier paragraphe du README) | `project.mission`, doc générée |
+| `q.mission` | 2 | toujours (texte libre ; recommandation tirée du premier paragraphe du README, lu par `peo questions` : 11) | `project.mission`, doc générée |
 | `q.verify_cmd` | 2 | `commands.verify` inconnu | `commands.verify`, porte G5 |
 | `q.ci` | 2 | une fiche `ci-check` est retenue **et** lacune `no-ci` | cible CI |
 | `q.gate_mode` | 2 | toujours (recommandation `ask`) | `gates.mode` |
@@ -267,7 +269,8 @@ Règles de validation (`catalog validate`) :
 
 - Tours dans l'ordre ; dans un tour, ordre de la banque ; au plus 4 questions par tour (contrainte d'`AskUserQuestion`) ; débordement reporté au tour suivant.
 - Au plus 4 tours. Au-delà, les questions restantes prennent leur valeur recommandée et le plan le signale.
-- Mode reconfiguration (`/peo:init` sur un projet déjà initialisé) : les réponses de `[answers]` sont pré-remplies ; seules les questions dont l'entrée a changé (profil différent) sont reposées.
+- Mode reconfiguration (`/peo:init` sur un projet déjà initialisé) : les réponses de `[answers]` sont pré-remplies ; seules les questions dont l'entrée a changé (profil différent) sont reposées. **Entrée changée** (précisé le 2026-11-29, R4c) : l'empreinte `sha256` du texte rendu, des options rendues et des valeurs des champs lus par la condition diffère de celle que `peo questions` a rendue (`inputs`) et que la skill a renvoyée (`_inputs`) ; sans `_inputs`, aucune réponse n'est périmée. Une question reposée garde l'ancienne réponse comme valeur recommandée.
+- **Valeur prise par défaut** (précisé le 2026-11-29, R4c) : après le 4e tour, une question encore applicable et non répondue prend l'option recommandée (`defaulted`) ; sans option recommandée, elle reste ouverte (`open`) : aucune valeur n'est fabriquée.
 
 ## 8. Selector (F5)
 

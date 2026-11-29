@@ -33,6 +33,8 @@ EXPRESSION_KEYS = ("when", "ask_if", "recommend_if", "for_each")
 # without any expression reading them.
 PEO_TOML_CONSUMED = frozenset({"project.mission", "project.languages.artifacts", "commands.verify",
                                "gates.mode", "backbone.id"})
+# Answers read by the plan rather than by a catalog expression (spec 13 section 7.1, R4c).
+ANSWERS_CONSUMED = frozenset({"q.confirm_profile", "q.docs_drift"})
 
 
 def _bidi_in(node: Any) -> set[int]:
@@ -81,6 +83,7 @@ class _Run:
         self.question_docs: list[dict] = []
         self.entry_docs: dict[str, dict] = {}
         self.answers: set[str] = set()   # answer ids read by any expression (rule S-5)
+        self.reads: set[str] = set()     # profile paths read by any expression (R4c, research D1)
 
     def error(self, file: str, location: str, code: str, message: str) -> None:
         self.errors.append(CatalogError(file, location, code, message))
@@ -135,6 +138,8 @@ class _Run:
             return
         try:
             for path in expr.reads(expr.parse(text, it=it)):
+                if path.startswith("profile."):
+                    self.reads.add(path)
                 m = ANSWER_READ.match(path)
                 if m and counts:
                     self.answers.add(m.group(1) or m.group(2))
@@ -346,7 +351,7 @@ class _Run:
                 continue
             for feed in feeds:
                 key = feed[len("answers['"):-2] if feed.startswith("answers['") else feed
-                if feed not in PEO_TOML_CONSUMED and key not in self.answers:
+                if feed not in PEO_TOML_CONSUMED and key not in self.answers | ANSWERS_CONSUMED:
                     self.error("questions.toml", f"/questions/{i}/feeds", "unconsumed",
                                f"question {qid!r} feeds {feed!r}, which nothing reads")
         self.question_docs = found
@@ -390,6 +395,7 @@ class Catalog:
     rules: tuple[dict, ...]             # requirements.toml, in file order
     entries: dict[str, dict]            # "<kind>:<id>" -> TOML document, sorted by reference
     questions: tuple[dict, ...]
+    reads: frozenset[str] = frozenset()  # `profile.…` paths read by any expression
 
 
 class CatalogInvalid(Exception):
@@ -433,4 +439,5 @@ def load(path: str | Path, today: date | None = None) -> Catalog:
     if report.errors:
         raise CatalogInvalid(report)
     return Catalog(capabilities=dict(run.capability_docs), rules=tuple(run.rule_docs),
-                   entries=dict(sorted(run.entry_docs.items())), questions=tuple(run.question_docs))
+                   entries=dict(sorted(run.entry_docs.items())), questions=tuple(run.question_docs),
+                   reads=frozenset(run.reads))

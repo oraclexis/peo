@@ -1,0 +1,9 @@
+{
+    "q.confirm_profile": "confirmed",
+    "q.docs_drift": "fix",
+    "q.mission": "A CLI that selects and installs tools for Claude Code projects.",
+    "q.confirm_flag": true,
+    "_inputs": {
+        "q.docs_drift": "187747aa01f7e71694a13a54b472a038dee8601aa8593179de506d2b87ab5c79"
+    }
+}
