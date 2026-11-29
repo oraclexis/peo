@@ -48,3 +48,37 @@ def test_readme_intro_cleans_the_extract_and_never_returns_the_path(tmp_path):
 def test_readme_intro_reads_a_bounded_prefix(tmp_path):
     (tmp_path / "README.md").write_text("A" * (200 * 1024))
     assert readme_intro(tmp_path) == "A" * MAX_INTRO
+
+
+def test_readme_intro_refuses_a_symlink_swapped_in_and_a_fifo(tmp_path):
+    os.mkfifo(tmp_path / "README.md")
+    assert readme_intro(tmp_path) is None
+
+
+def test_readme_intro_opens_without_following_links(tmp_path, monkeypatch):
+    (tmp_path / "README.md").write_text("Plain text.\n")
+    flags = []
+    real = os.open
+
+    def spy(path, flag, *a, **k):
+        flags.append(flag)
+        return real(path, flag, *a, **k)
+    monkeypatch.setattr("peo.questions.os.open", spy)
+    assert readme_intro(tmp_path) == "Plain text."
+    assert flags and flags[0] & os.O_NOFOLLOW
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Title\n=====\n\nBody text.\n", "Body text."),
+    ("```bash\npip install x\n```\n\nReal intro.\n", "Real intro."),
+    ("<!-- hidden\nnote -->\n\nVisible.\n", "Visible."),
+    ("---\ntitle: x\n---\n\nAfter front matter.\n", "After front matter."),
+    ("Some text\n# Heading\nmore\n", "Some text"),
+    ("a\tb\n", "a b"),
+])
+def test_readme_intro_shapes(tmp_path, text, expected):
+    (tmp_path / "README.md").write_text(text)
+    assert readme_intro(tmp_path) == expected

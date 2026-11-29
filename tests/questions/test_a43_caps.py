@@ -40,7 +40,7 @@ def test_six_questions_in_one_round_make_four_then_two():
     assert first["round"] == 1 and [q["id"] for q in first["questions"]] == [f"q.s{i}" for i in range(4)]
     answered = {q["id"]: "x" for q in first["questions"]}
     second = run(catalog, answered)
-    assert second["round"] == 2 and [q["id"] for q in second["questions"]] == ["q.s4", "q.s5"]
+    assert second["round"] == 1 and [q["id"] for q in second["questions"]] == ["q.s4", "q.s5"]
 
 
 def test_questions_past_the_fourth_round_take_their_recommended_value():

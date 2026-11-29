@@ -40,3 +40,9 @@ def test_an_answered_mission_is_not_asked_again(real_catalog, split_stack, tmp_p
 def test_round_two_waits_for_round_one(real_catalog, split_stack, tmp_path):
     out = ask(real_catalog, split_stack, {"q.confirm_profile": "confirmed"}, NONE, tmp_path)
     assert out["round"] == 1 and [q["id"] for q in out["questions"]] == ["q.docs_drift"]
+
+
+def test_data_round_is_the_bank_round_even_when_round_one_is_empty(real_catalog, tmp_path):
+    out = ask(real_catalog, {"docs_drift": []}, {}, NONE, tmp_path)
+    assert [q["id"] for q in out["questions"]] == ["q.mission"]
+    assert out["round"] == 2 == out["questions"][0]["round"]

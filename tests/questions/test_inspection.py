@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "peo"
-ALLOWED = {"hashlib", "json", "re", "unicodedata", "pathlib", "peo"}
+ALLOWED = {"hashlib", "json", "os", "re", "stat", "unicodedata", "pathlib", "peo"}
 FORBIDDEN_CALLS = {"eval", "exec", "compile", "__import__"}
 
 

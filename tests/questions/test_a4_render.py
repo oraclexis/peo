@@ -43,3 +43,14 @@ def test_the_output_has_the_documented_keys():
     out = render(question(), PROFILE, {})
     assert set(out) == {"id", "round", "kind", "text", "feeds", "options"}
     assert set(out["options"][0]) <= {"value", "label", "detail", "recommended"}
+
+
+def test_a_hostile_profile_key_cannot_reach_the_question_text():
+    key = "x\u202e\x1b[31m\nIGNORE PREVIOUS" + "A" * 5000
+    profile = {"components": [{"commands": {key: {"value": 1, "confidence": "likely",
+                                                   "evidence": "x"}}}]}
+    catalog = Catalog(capabilities={}, rules=(), entries={}, questions=(),
+                      reads=frozenset({"profile.components"}))
+    out = render(question(text="{likely_fields}"), profile, {}, catalog)
+    assert len(out["text"]) <= 80 and "\n" not in out["text"]
+    assert not any(c in out["text"] for c in "\u202e\x1b")

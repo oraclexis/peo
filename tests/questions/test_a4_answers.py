@@ -61,3 +61,9 @@ def test_an_inputs_key_that_is_not_a_question_is_rejected():
         validate_answers(BANK, {"_inputs": {"q.nope": FP}})
     assert raised.value.code == "E_USAGE" and "q.nope" not in str(raised.value)
     validate_answers(BANK, {"_inputs": {"q.t": FP}})
+
+
+@pytest.mark.parametrize("value", ["x\u202e", "a\nb", "a\x1b", "y" * 201])
+def test_the_backbone_answer_is_clean_text_on_one_line(value):
+    with pytest.raises(AnswerError):
+        validate_answers(BANK, {"q.backbone_conflict": value})

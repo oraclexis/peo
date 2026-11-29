@@ -7,7 +7,9 @@ share. The caller (cli.py) reads the profile, the catalog and the answers.
 
 import hashlib
 import json
+import os
 import re
+import stat
 import unicodedata
 from pathlib import Path
 
@@ -25,6 +27,7 @@ RESERVED = "_inputs"
 TEMPLATE = re.compile(r"\{([a-z_]+)\}")
 FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 MAX_LIKELY = 10
+MAX_PATH = 80
 
 
 class AnswerError(Exception):
@@ -46,26 +49,68 @@ def clean_text(value: object, limit: int) -> str:
     return kept[:limit]
 
 
+def _read_regular(path: Path) -> bytes | None:
+    """Up to MAX_README bytes of a regular file, never following a link (no TOCTOU)."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            return f.read(MAX_README)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
 def readme_intro(project_dir: str | Path | None) -> str | None:
     """First paragraph of text of `<project>/README.md`, MAX_INTRO characters at most (D9)."""
     if project_dir is None:
         return None
-    path = Path(project_dir) / "README.md"
-    try:
-        if path.is_symlink() or not path.is_file():
-            return None
-        with path.open("rb") as f:
-            raw = f.read(MAX_README)
-    except OSError:
+    raw = _read_regular(Path(project_dir) / "README.md")
+    if raw is None:
         return None
     paragraph: list[str] = []
-    for line in raw.decode("utf-8", errors="replace").splitlines():
+    fence = comment = front = False
+    lines = raw.decode("utf-8", errors="replace").replace("\t", " ").splitlines()
+    if lines and lines[0].strip() == "---":
+        front = True
+        lines = lines[1:]
+    for index, line in enumerate(lines):
         text = clean_text(line, MAX_README).strip()
+        if front:
+            front = text != "---"
+            continue
+        if comment:
+            comment = "-->" not in text
+            continue
+        if fence:
+            fence = not text.startswith("```")
+            continue
         if not text:
             if paragraph:
                 break
             continue
-        if text.startswith(("#", "[![", "![", "<")) and not paragraph:
+        if text.startswith("```"):
+            fence = True
+            continue
+        if text.startswith("<!--"):
+            comment = "-->" not in text
+            continue
+        following = lines[index + 1].strip() if index + 1 < len(lines) else ""
+        if following and set(following) <= {"="} | {"-"} and len(following) >= 3 \
+                and not paragraph:
+            continue                                  # setext title: its underline follows
+        if set(text) <= {"=", "-"}:
+            continue                                  # the underline itself
+        if text.startswith("#"):
+            if paragraph:
+                break
+            continue
+        if not paragraph and text.startswith(("[![", "![", "<")):
             continue
         paragraph.append(text)
     intro = " ".join(paragraph).strip()
@@ -93,10 +138,11 @@ def _read_prefix(read: str) -> tuple[str, ...]:
 
 def likely_fields(catalog: Catalog, profile: dict) -> list[str]:
     """Dotted paths of the likely decision fields that a catalog expression reads (D1)."""
-    prefixes = {_read_prefix(r) for r in catalog.reads}
+    prefixes = {p for p in map(_read_prefix, catalog.reads) if p}      # `profile` alone: skip
     found = {path for path, confidence in _decision_fields(profile)
              if confidence == "likely" and any(path[:len(p)] == p for p in prefixes)}
-    return sorted(".".join(path) for path in found)
+    shown = (clean_text(".".join(path), MAX_PATH).replace("\n", " ") for path in found)
+    return sorted(shown)
 
 
 def likely_influences(catalog: Catalog, profile: dict) -> bool:
@@ -234,9 +280,9 @@ def ask(catalog: Catalog, profile: dict, answers: dict, declared: dict,
         todo = [q["id"] for q in turn if q["id"] in pending]
         if not todo:
             continue
-        if number <= MAX_ROUNDS:
+        if number <= MAX_ROUNDS and turn[0]["round"] <= MAX_ROUNDS:
             if not result["questions"] and result["round"] == 0:
-                result["round"] = number
+                result["round"] = turn[0]["round"]
                 result["questions"] = [shown[i] for i in todo]
             continue
         for qid in todo:                        # after the fourth round: no more questions
@@ -276,7 +322,8 @@ def validate_answers(bank, answers: dict, read: frozenset[str] | set[str] = froz
             ok = (isinstance(value, str) and 0 < len(value) <= MAX_TEXT
                   and clean_text(value, MAX_TEXT + 1) == value)
         elif key == "q.backbone_conflict":      # the Selector decides which backbone exists
-            ok = isinstance(value, str) and 0 < len(value) <= 200
+            ok = (isinstance(value, str) and 0 < len(value) <= 200 and "\n" not in value
+                  and clean_text(value, 201) == value)
         else:
             ok = isinstance(value, str) and value in [str(o["value"]) for o in question["options"]]
         if not ok:

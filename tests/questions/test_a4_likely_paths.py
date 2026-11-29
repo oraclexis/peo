@@ -44,3 +44,7 @@ def test_entries_that_are_not_decision_fields_do_not_count():
 
 def test_on_fx_split_stack_the_real_catalog_asks(real_catalog, split_stack):
     assert likely_influences(real_catalog, split_stack)
+
+
+def test_a_bare_profile_read_does_not_cover_everything():
+    assert not likely_influences(catalog("profile"), profile())
