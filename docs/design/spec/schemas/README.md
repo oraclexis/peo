@@ -13,6 +13,8 @@ JSON Schema 2020-12, limité au sous-ensemble que le validateur interne de PEO i
 | [history-event.schema.json](history-event.schema.json) | chaque ligne de `.peo/history.ndjson` | `peo` |
 | [inventory.schema.json](inventory.schema.json) | `data.inventory` de `peo status` (spec 14, section 3.2) | jamais écrit (Inventory, recalculé à chaque appel) |
 | [status.schema.json](status.schema.json) | `data` de `peo status [--exposure]` (spec 15, sections 6 et 7) | jamais écrit (recalculé à chaque appel) |
+| [questions.schema.json](questions.schema.json) | `data` de `peo questions` (document 13, section 7 ; R4c) | Questionnaire |
+| [answers.schema.json](answers.schema.json) | objet `--answers -` de `peo questions` et `peo select` (document 11 ; R4c) | la skill |
 | [claude-rules.schema.json](claude-rules.schema.json) | tableaux de conformité `../conformance/claude-rules*.json` (spec 14, section 3.5) | `tools/spike_claude_rules.py` |
 
 ## Exemples

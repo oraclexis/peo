@@ -1,0 +1,57 @@
+{
+  "round": 1,
+  "questions": [
+    {
+      "id": "q.confirm_profile",
+      "round": 1,
+      "kind": "nope",
+      "text": "Some findings are likely, not certain: signals.auth, signals.public_surface. Confirm them?",
+      "feeds": [
+        "answers['q.confirm_profile']"
+      ],
+      "options": [
+        {
+          "value": "confirmed",
+          "label": "Confirm",
+          "detail": "Use these findings as they are",
+          "recommended": true
+        },
+        {
+          "value": "review",
+          "label": "Review them",
+          "detail": "Go through each finding before continuing",
+          "recommended": false
+        }
+      ]
+    },
+    {
+      "id": "q.docs_drift",
+      "round": 1,
+      "kind": "choice",
+      "text": "The docs seem out of date with the code (D1x2, D3x1). How should PEO treat them?",
+      "feeds": [
+        "answers['q.docs_drift']"
+      ],
+      "options": [
+        {
+          "value": "fix",
+          "label": "Plan corrections",
+          "detail": "The plan lists one correction per finding",
+          "recommended": true
+        },
+        {
+          "value": "ignore",
+          "label": "Ignore",
+          "detail": "Keep the docs as they are",
+          "recommended": false
+        }
+      ]
+    }
+  ],
+  "defaulted": [],
+  "open": [],
+  "inputs": {
+    "q.confirm_profile": "5bb41d7a5ef812133dbcd3aa13306be011ee2b9ea1e57eeff27d6e70fe3efcfa",
+    "q.docs_drift": "187747aa01f7e71694a13a54b472a038dee8601aa8593179de506d2b87ab5c79"
+  }
+}

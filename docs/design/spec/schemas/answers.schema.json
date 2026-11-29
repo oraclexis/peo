@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peo.dev/schemas/answers.schema.json",
+  "title": "Answers read by peo questions and peo select (--answers -)",
+  "description": "A boolean for a confirm question, a string for a choice or text question (1 to 2000 characters for text, no control character); the identifiers and the options belong to the catalog, so peo.questions checks them. _inputs is reserved: the fingerprints that peo questions returned in data.inputs.",
+  "type": "object",
+  "properties": {
+    "_inputs": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    }
+  },
+  "additionalProperties": {"oneOf": [{"type": "boolean"}, {"type": "string", "pattern": "^[\\s\\S]{1,2000}$"}]}
+}
