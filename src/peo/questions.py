@@ -5,6 +5,7 @@ resolves their texts, `validate_answers` checks the answers that `peo questions`
 share. The caller (cli.py) reads the profile, the catalog and the answers.
 """
 
+import hashlib
 import json
 import re
 import unicodedata
@@ -156,23 +157,95 @@ def _applicable(question: dict, catalog: Catalog, profile: dict, declared: dict,
     return "ask_if" not in question or _holds(question["ask_if"], ctx)
 
 
+def _fingerprint(question: dict, rendered: dict, ctx: dict, extra: object) -> str:
+    """`sha256` of what the question shows and of the profile values its condition reads (D5)."""
+    values: dict[str, object] = {}
+    if isinstance(question.get("ask_if"), str):
+        try:
+            for path in sorted(expr.reads(expr.parse(question["ask_if"]))):
+                values[path] = expr.evaluate(expr.parse(path), ctx)
+        except expr.ExprError:
+            pass
+    shown = {"text": rendered["text"], "options": [(o["value"], o["label"], o.get("detail"))
+                                                   for o in rendered["options"]]}
+    blob = json.dumps({"shown": shown, "reads": values, "extra": extra}, sort_keys=True,
+                      default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()
+
+
+def _extra(question: dict, catalog: Catalog, profile: dict, declared: dict) -> object:
+    if question["id"] == "q.confirm_profile":
+        return likely_fields(catalog, profile)
+    if question["id"] == "q.backbone_conflict":
+        return selector.declared_backbones(catalog, declared, profile)
+    return None
+
+
+def _turns(questions: list[dict]) -> list[list[dict]]:
+    """Rounds of the bank, cut into turns of at most MAX_QUESTIONS (13 section 7.3)."""
+    turns: list[list[dict]] = []
+    for rnd in sorted({q["round"] for q in questions}):
+        same = [q for q in questions if q["round"] == rnd]
+        turns += [same[i:i + MAX_QUESTIONS] for i in range(0, len(same), MAX_QUESTIONS)]
+    return turns
+
+
+def _revisit(shown: dict, previous: object) -> None:
+    """A question that comes back keeps the old answer as its recommended value."""
+    shown["previous"] = previous
+    if shown["kind"] == "text" and isinstance(previous, str):
+        shown["recommendation"] = previous
+    for option in shown["options"]:
+        option["recommended"] = option["value"] == previous
+    shown["options"].sort(key=lambda o: not o["recommended"])
+
+
+def _default(shown: dict) -> object | None:
+    for option in shown["options"]:
+        if option["recommended"]:
+            return option["value"]
+    return shown.get("recommendation")
+
+
 def ask(catalog: Catalog, profile: dict, answers: dict, declared: dict,
         project_dir: str | Path | None, scope: tuple[str, ...] | None = SCOPE) -> dict:
-    """The questions still to ask: `{round, questions, defaulted, open, inputs}`."""
+    """The questions to ask now: `{round, questions, defaulted, open, inputs}` (13 section 7.3)."""
+    validate_answers(catalog.questions, answers, catalog.answers)
     ctx = _context(profile, answers)
     bank = [q for q in catalog.questions if scope is None or q["id"] in scope]
-    asked = [q for q in bank if _applicable(q, catalog, profile, declared, ctx)
-             and q["id"] not in answers]
-    if not asked:
-        return {"round": 0, "questions": [], "defaulted": [], "open": [], "inputs": {}}
-    current = min(q["round"] for q in asked)
-    batch = [q for q in asked if q["round"] == current][:MAX_QUESTIONS]
-    shown = [render(q, profile, answers, catalog) for q in batch]
-    intro = readme_intro(project_dir) if any(q["kind"] == "text" for q in shown) else None
-    for question in shown:
-        if question["kind"] == "text" and intro:
-            question["recommendation"] = intro
-    return {"round": current, "questions": shown, "defaulted": [], "open": [], "inputs": {}}
+    live = [q for q in bank if _applicable(q, catalog, profile, declared, ctx)]
+    intro = readme_intro(project_dir) if any(q["kind"] == "text" for q in live) else None
+    shown: dict[str, dict] = {}
+    inputs: dict[str, str] = {}
+    for q in live:
+        shown[q["id"]] = render(q, profile, answers, catalog)
+        extra = _extra(q, catalog, profile, declared)
+        inputs[q["id"]] = _fingerprint(q, shown[q["id"]], ctx, extra)
+        if q["kind"] == "text" and intro:
+            shown[q["id"]]["recommendation"] = intro
+    known = answers.get(RESERVED, {})
+    stale = {i for i in inputs if i in answers and i in known and known[i] != inputs[i]}
+    for qid in stale:
+        _revisit(shown[qid], answers[qid])
+    pending = {q["id"] for q in live if q["id"] not in answers or q["id"] in stale}
+    turns = _turns(live)
+    result = {"round": 0, "questions": [], "defaulted": [], "open": [], "inputs": inputs}
+    for number, turn in enumerate(turns, start=1):
+        todo = [q["id"] for q in turn if q["id"] in pending]
+        if not todo:
+            continue
+        if number <= MAX_ROUNDS:
+            if not result["questions"] and result["round"] == 0:
+                result["round"] = number
+                result["questions"] = [shown[i] for i in todo]
+            continue
+        for qid in todo:                        # after the fourth round: no more questions
+            value = _default(shown[qid])
+            if value is None:
+                result["open"].append(qid)
+            else:
+                result["defaulted"].append({"id": qid, "value": value})
+    return result
 
 
 def _name(qid: object) -> str:
