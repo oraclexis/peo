@@ -166,5 +166,9 @@ def ask(catalog: Catalog, profile: dict, answers: dict, declared: dict,
         return {"round": 0, "questions": [], "defaulted": [], "open": [], "inputs": {}}
     current = min(q["round"] for q in asked)
     batch = [q for q in asked if q["round"] == current][:MAX_QUESTIONS]
-    return {"round": current, "questions": [render(q, profile, answers, catalog) for q in batch],
-            "defaulted": [], "open": [], "inputs": {}}
+    shown = [render(q, profile, answers, catalog) for q in batch]
+    intro = readme_intro(project_dir) if any(q["kind"] == "text" for q in shown) else None
+    for question in shown:
+        if question["kind"] == "text" and intro:
+            question["recommendation"] = intro
+    return {"round": current, "questions": shown, "defaulted": [], "open": [], "inputs": {}}
