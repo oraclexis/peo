@@ -60,7 +60,6 @@ unary   := "not" unary | cmp
 cmp     := operand (op operand)?
 op      := "==" | "!=" | ">" | ">=" | "<" | "<=" | "in" | "contains"
          | "matches"                          # le second opérande est un `pattern`
-match   := operand "matches" pattern
 pattern := string                             # un littéral, jamais un chemin
 operand := path | string | number | "true" | "false" | "null" | list | any | "(" expr ")"
 path    := ("profile" | "answers" | "selection" | "it") ("." ident | "[" string "]")*
@@ -86,7 +85,7 @@ Règles :
 - `selection` (précisé le 2026-11-23, R4b) : seuls `selection.selected` et `selection.covered` sont définis ; tout autre chemin de cette racine vaut `null`. La sélection lue est celle d'avant la recherche : `selected` = outils du socle ∪ présents, `covered` = capacités des **présents** (sans celles du socle). Une condition ne voit jamais le résultat de la recherche (sinon elle serait circulaire) ; une dépendance entre outils passe par `requires` ou `conflicts`.
 - Une comparaison entre types différents est fausse (sauf `==` et `!=`, qui comparent les valeurs) ; `in` teste l'appartenance à une liste ou à une chaîne, `a contains b` équivaut à `b in a` ; `any` sur une valeur qui n'est pas une liste est faux. L'évaluation ne lève jamais d'erreur.
 - Les champs `confidence` sont accessibles : `profile.signals.auth.confidence == 'fact'`.
-- Une expression invalide rend la **fiche invalide** au chargement (`catalog validate`), jamais à l'exécution.
+- Une expression invalide rend la **fiche invalide** au chargement (`catalog validate`), jamais à l'exécution. `select` suppose un `Catalog` produit par `load`, dont les expressions `when` ont été analysées ; un `Catalog` construit à la main n'est pas garanti.
 
 Exemples :
 
@@ -250,7 +249,7 @@ Règles de validation (`catalog validate`) :
 | Id | Tour | Posée si | Alimente |
 |---|---|---|---|
 | `q.confirm_profile` | 1 | toujours, si au moins un `likely` influence la sélection | confirmation des hypothèses |
-| `q.backbone_conflict` | 1 | un socle alternatif figure dans les déclarations suivies du projet (spec 14 §3.4 ; H27, révisé le 2026-11-14). Actif ailleurs (vue observée), il n'est pas vu par le Selector : c'est le Planner qui arrête le plan (spec 14 §2.4) | `backbone.id` ou abandon |
+| `q.backbone_conflict` | 1 | un socle alternatif figure dans les déclarations suivies du projet ou dans `profile.present_tools` (entrées du Selector : le profil, pas la machine ; spec 14 §3.4 ; H27, révisé le 2026-11-14). Actif ailleurs (vue observée, la machine lue par le Planner), il n'est pas vu par le Selector : c'est le Planner qui arrête le plan (spec 14 §2.4) | `backbone.id` (en R4b : confirmation du socle par défaut) |
 | `q.docs_drift` | 1 | au moins un constat de dérive (questions regroupées en une seule) | actions de correction dans le plan |
 | `q.mission` | 2 | toujours (texte libre ; recommandation tirée du premier paragraphe du README) | `project.mission`, doc générée |
 | `q.verify_cmd` | 2 | `commands.verify` inconnu | `commands.verify`, porte G5 |
@@ -280,8 +279,8 @@ Le profil lu doit être valide selon son schéma (`profile.schema.json`) : `peo 
 
 ```text
 1. socle    = backbone de peo.toml, sinon socle par défaut du catalogue
-              si un socle alternatif figure dans les déclarations suivies du projet
-              (H27) : erreur E_BACKBONE_CONFLICT (code 6), sauf réponse à q.backbone_conflict ;
+              si un socle alternatif figure dans les déclarations suivies du projet ou
+              dans `profile.present_tools` (un socle alternatif déclaré, H27) : erreur E_BACKBONE_CONFLICT (code 6), sauf réponse à q.backbone_conflict ;
               actif seulement dans la vue observée : veto du Planner (spec 14 §2.4).
               La réponse à q.backbone_conflict porte l'identifiant du socle retenu. En R4b
               seul le socle par défaut (`speckit-egm-mattpocock` : spec-kit, egm,
@@ -289,9 +288,11 @@ Le profil lu doit être valide selon son schéma (`profile.schema.json`) : `peo 
               donne E_BACKBONE_UNKNOWN (code 2). Les socles alternatifs sont R6.
               En R4b le socle vient du code (`BACKBONES`), pas d'un fichier du catalogue, et
               `peo select` ne lit pas `peo.toml` ; `E_BACKBONE_UNKNOWN` ne couvre que
-              l'identifiant inconnu. Un outil du socle absent du catalogue est un défaut de
-              catalogue : `E_CATALOG_INVALID` (code 1). La réponse « abandon » de
-              `q.backbone_conflict` n'existe pas en R4b. Choisir le socle par défaut ne
+              l'identifiant inconnu. `backbone=` et `backbones=` de `select()` sont des
+              points d'accroche de test et de R6 : `peo select` ne les expose pas. Un outil du socle absent du catalogue est un défaut de
+              catalogue : `E_CATALOG_INVALID` (code 1). Il n'y a pas de réponse « abandon » à
+              `q.backbone_conflict` : en R4b la réponse vaut confirmation du socle par défaut,
+              toute autre valeur donne `E_BACKBONE_UNKNOWN`. Choisir le socle par défaut ne
               retire pas un plugin alternatif déjà installé : sa fiche reste
               `BACKBONE_EXCLUSIVE` ; l'action de désactivation est de R5/R6
 2. requis   = capacités du socle (dures) ∪ process.gates (dure) ∪ règles de requirements.toml
@@ -303,8 +304,8 @@ Le profil lu doit être valide selon son schéma (`profile.schema.json`) : `peo 
               déclaré est reconnu quand `identify` lui a donné la référence d'une fiche
               (champ `tool_ref` de `declared()`) ;
               s'il correspond à une fiche `backbone-alt`, qu'il soit déclaré ou présent dans
-              `profile.present_tools`, ce n'est pas un outil présent mais un socle alternatif
-              (étape 1)
+              `profile.present_tools` (entrée du Selector), ce n'est pas un outil présent mais
+              un socle alternatif déclaré (étape 1)
 4. candidats = fiches t telles que
                t.status ∉ {rejected, watch, backbone-alt}
                t n'est pas `reuse_only` (sinon `STATUS`, détail `reuse only`)
@@ -398,7 +399,7 @@ Schéma : [schemas/selection.schema.json](schemas/selection.schema.json). Exempl
 
 Ordres (précisé le 2026-11-23, R4b) : `requirements` dans l'ordre de `capabilities.toml` ; `source` vaut `backbone`, `always` ou l'identifiant de la règle, suivi de ` (<id de l'élément>)` pour une règle `for_each` ; `selected` : les outils du socle dans l'ordre du socle, puis les autres par rang de leur première exigence couverte, chaque outil entraîné (`requires`, `fix`) juste après celui qui l'entraîne ; `reused` et `rejected` par référence. `cost_total` est la somme des `cost` de `selected`. `reused.evidence` vient du profil : il passe par l'enveloppe JSON de 11 §1.2, qui échappe les caractères de contrôle ; le résumé humain ne l'affiche pas. `rule` d'un retenu : `backbone`, `always`, l'identifiant de la règle, `requires (<ref>)` ou `prerequisite (<ref>)`.
 
-Erreurs du Selector (les codes de sortie sont ceux de 11 §1.3) :
+Erreurs du Selector (11 §1.3 est propriétaire des codes de sortie ; la colonne Sortie les reprend) :
 
 | Code | Cause | Sortie |
 |---|---|---|
@@ -413,7 +414,7 @@ Erreurs du Selector (les codes de sortie sont ceux de 11 §1.3) :
 
 | Propriété | Énoncé |
 |---|---|
-| Déterminisme | Même catalogue, profil, réponses et déclarations suivies du projet ⇒ sortie identique octet pour octet. La vue observée (machine) n'entre jamais dans la sélection (H27) |
+| Déterminisme | Même catalogue, profil (dont `present_tools`), réponses et déclarations suivies du projet ⇒ sortie identique octet pour octet. La vue observée (la machine lue par le Planner) n'entre jamais dans la sélection (H27) |
 | Absence de conflit | Aucune paire de S en `conflicts` ; aucune capacité exclusive fournie deux fois dans S ∪ présents |
 | Couverture | Toute exigence dure est couverte, ou la sortie a `ok = false` et la cite (`peo select` sort alors en erreur `E_REQUIREMENT_UNCOVERED`, code 6, avec la sélection en `data`) |
 | Minimalité | Retirer de S un outil que ni `requires` ni un `fix` d'un autre outil de S n'entraîne fait perdre une exigence couverte (minimal modulo dépendances) |

@@ -36,11 +36,11 @@ Un avertissement porte `code`, `message` et ce qu'il concerne (précisé le 2026
 |---|---|
 | 0 | Succès |
 | 1 | Erreur d'exécution (fichier illisible, adaptateur en échec), catalogue invalide ou trop de candidats (`E_CATALOG_INVALID`, `E_TOO_MANY_CANDIDATES`) |
-| 2 | Erreur d'utilisation (argument invalide) |
+| 2 | Erreur d'utilisation (argument invalide) ; sélection : profil ou réponses invalides (`E_USAGE`), socle inconnu (`E_BACKBONE_UNKNOWN`) |
 | 3 | `status --ci` : au moins un constat de sévérité `error`, y compris un constat d'exposition `X-*` avec `--exposure` |
 | 4 | Accord requis ou plan périmé : `apply` sans `--expect-plan` correspondant, ou état du dépôt changé depuis le plan |
 | 5 | Prérequis non satisfait (ex. `claude` absent pour un adaptateur `claude-plugin`) |
-| 6 | Sélection impossible : exigence dure non couverte (`ok = false`), ou deux socles en conflit sans arbitrage (`E_BACKBONE_CONFLICT`) |
+| 6 | Sélection impossible : exigence dure non couverte (`E_REQUIREMENT_UNCOVERED`, `ok = false`), ou deux socles en conflit sans arbitrage (`E_BACKBONE_CONFLICT`) |
 
 Les commandes de hook (`gate`, `context`) suivent le protocole des hooks (section 4), pas ce tableau.
 
