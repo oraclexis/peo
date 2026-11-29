@@ -272,6 +272,8 @@ Règles de validation (`catalog validate`) :
 
 ## 8. Selector (F5)
 
+Choix écartés. **Recherche exhaustive** (§8.2) plutôt qu'un glouton ou un solveur (ILP, SAT) : le catalogue est petit (21 fiches), l'optimum est testable par force brute et la sortie doit être la même à chaque exécution ; au-delà de 24 candidats on refuse plutôt que d'approcher. **Langage `when` propre** (§3) plutôt qu'`eval` ou un langage tiers : grammaire fermée, aucune exécution de code, erreurs de syntaxe détectées au chargement. **Ordre lexicographique** (§8.2) plutôt qu'un score pondéré : une exigence dure ne peut jamais être achetée par du coût. Les tests sont ceux de la spec 16 (F5, A5.1 à A5.5) ; les fixtures sont `fx-split-stack` (A5.1), `fx-conflict` (A5.3) et `fx-nestjs` (A5.5).
+
 ### 8.1 Entrées et étapes
 
 Le profil lu doit être valide selon son schéma (`profile.schema.json`) : `peo select` refuse un profil invalide (`E_USAGE`, code 2). Une donnée absente ne déclenche ainsi jamais une exigence dure (un chemin absent vaut `null`, et `null != []` est vrai en §3).
@@ -395,6 +397,17 @@ Textes (`reason` d'un retenu, `detail` d'un écarté) : gabarits fixes, en angla
 Schéma : [schemas/selection.schema.json](schemas/selection.schema.json). Exemple attendu pour `fx-split-stack` : [schemas/examples/selection.split-stack.json](schemas/examples/selection.split-stack.json).
 
 Ordres (précisé le 2026-11-23, R4b) : `requirements` dans l'ordre de `capabilities.toml` ; `source` vaut `backbone`, `always` ou l'identifiant de la règle, suivi de ` (<id de l'élément>)` pour une règle `for_each` ; `selected` : les outils du socle dans l'ordre du socle, puis les autres par rang de leur première exigence couverte, chaque outil entraîné (`requires`, `fix`) juste après celui qui l'entraîne ; `reused` et `rejected` par référence. `cost_total` est la somme des `cost` de `selected`. `reused.evidence` vient du profil : il passe par l'enveloppe JSON de 11 §1.2, qui échappe les caractères de contrôle ; le résumé humain ne l'affiche pas. `rule` d'un retenu : `backbone`, `always`, l'identifiant de la règle, `requires (<ref>)` ou `prerequisite (<ref>)`.
+
+Erreurs du Selector (les codes de sortie sont ceux de 11 §1.3) :
+
+| Code | Cause | Sortie |
+|---|---|---|
+| `E_BACKBONE_CONFLICT` | socle alternatif déclaré ou détecté, sans réponse à `q.backbone_conflict` | 6 |
+| `E_REQUIREMENT_UNCOVERED` | exigence dure non couverte (`ok = false`, la sélection reste dans `data`) | 6 |
+| `E_BACKBONE_UNKNOWN` | identifiant de socle inconnu | 2 |
+| `E_USAGE` | profil, réponses ou déclarations invalides (dont un profil qui viole son schéma) | 2 |
+| `E_CATALOG_INVALID` | catalogue invalide, ou outil du socle absent du catalogue | 1 |
+| `E_TOO_MANY_CANDIDATES` | plus de 24 candidats (défaut de catalogue) | 1 |
 
 ### 8.5 Propriétés testées
 
