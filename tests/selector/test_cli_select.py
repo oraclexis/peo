@@ -113,3 +113,22 @@ def test_a_wrong_shape_inside_the_inputs_exits_2_without_a_traceback(capsys, mon
     bad_profile.write_text('{"present_tools": "x"}')
     code, out, _ = run(capsys, monkeypatch, "--json", "--catalog", CATALOG, "select", "--profile", str(bad_profile))
     assert code == 2 and json.loads(out)["errors"][0]["code"] == "E_USAGE"
+
+
+def test_a_profile_without_a_required_section_exits_2(capsys, monkeypatch, tmp_path):
+    """13 section 8.1: the profile must be valid; an absent `sensitive` never fires a rule (T045)."""
+    broken = json.loads((GOLDEN / "fx-split-stack" / "profile.json").read_text())
+    del broken["sensitive"]
+    path = tmp_path / "profile.json"
+    path.write_text(json.dumps(broken))
+    code, out, _ = run(capsys, monkeypatch, "--json", "--catalog", CATALOG, "select", "--profile", str(path))
+    errors = json.loads(out)["errors"]
+    assert code == 2 and errors[0]["code"] == "E_USAGE" and "sensitive" in errors[0]["message"]
+    assert str(tmp_path) not in out
+
+
+def test_a_backbone_tool_missing_from_the_catalog_exits_1_as_a_catalog_defect(capsys, monkeypatch):
+    from peo import selector
+    monkeypatch.setitem(selector.BACKBONES, selector.DEFAULT_BACKBONE, ("cli:ghost",))
+    code, out, _ = run(capsys, monkeypatch, "--json", "--catalog", CATALOG, "select", "--profile", PROFILE)
+    assert code == 1 and json.loads(out)["errors"][0]["code"] == "E_CATALOG_INVALID"

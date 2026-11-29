@@ -177,3 +177,52 @@ def test_a_candidate_with_an_unavailable_dependency_is_prereq_unmet_and_the_help
                tool("cli:dead", [], status="watch")], [rule("r", "x.one")])
     assert rejected(out)["cli:a"][0] == "PREREQ_UNMET" and "cli:dead" in rejected(out)["cli:a"][1]
     assert rejected(out)["cli:helper"][0] == "NOT_REQUIRED"
+
+
+def test_a_non_blocking_unmet_prerequisite_adds_neither_a_fix_action_nor_cost():
+    """13 section 8.2: only a blocking prerequisite pulls its `fix` and costs one (T038)."""
+    a = tool("cli:a", ["x.one"], prerequisites=[{"check": "bin:soft", "fix": "cli:fixer", "blocking": False}])
+    out = run([GATES, a, tool("cli:fixer", [])], [rule("r", "x.one")])
+    chosen = {e["ref"]: e for e in out["selected"]}
+    assert "cli:fixer" not in chosen and chosen["cli:a"]["cost"] == 1
+    assert chosen["cli:a"]["prerequisites"] == [{"check": "bin:soft", "status": "unmet", "action": "none"}]
+
+
+def test_the_fix_costs_its_own_cost_and_the_plus_one_is_added_to_the_tool_that_asks():
+    a = tool("cli:a", ["x.one"], prerequisites=[{"check": "bin:fixme", "fix": "cli:fixer", "blocking": True}])
+    out = run([GATES, a, tool("cli:fixer", [], tokens=501)], [rule("r", "x.one")])
+    cost = {e["ref"]: e["cost"] for e in out["selected"]}
+    assert cost == {"peo:gates": 1, "cli:a": 2, "cli:fixer": 3} and out["cost_total"] == 6
+
+
+def test_a_dependency_with_a_false_when_is_still_pulled_in_and_shows_no_rejection():
+    """13 section 8.2: a dependency is not subject to its own `when` (T043)."""
+    a = tool("cli:a", ["x.one"], requires=["cli:b"])
+    b = tool("cli:b", [], all_=["1 == 2"])
+    out = run([GATES, a, b], [rule("r", "x.one")])
+    assert refs(out["selected"]) == ["peo:gates", "cli:a", "cli:b"] and "cli:b" not in rejected(out)
+
+
+def test_a_dependency_cycle_terminates_and_selects_both():
+    a = tool("cli:a", ["x.one"], requires=["cli:b"])
+    b = tool("cli:b", [], requires=["cli:a"])
+    out = run([GATES, a, b], [rule("r", "x.one")])
+    assert refs(out["selected"]) == ["peo:gates", "cli:a", "cli:b"]
+
+
+def test_a_reuse_only_tool_is_never_installed_but_is_reused_when_present():
+    """13 section 8.1 step 4: `reuse_only` gives STATUS `reuse only` unless the tool is present (T044)."""
+    pw = tool("cli:pw", ["browser.e2e"], reuse_only=True)
+    out = run([GATES, pw], [rule("r", "browser.e2e", "hard")])
+    assert rejected(out)["cli:pw"] == ("STATUS", "reuse only") and out["ok"] is False
+    prof = profile(present_tools=[{"ref": "cli:pw", "evidence": "package.json"}])
+    out = run([GATES, pw], [rule("r", "browser.e2e", "hard")], prof=prof)
+    assert refs(out["reused"]) == ["cli:pw"] and out["ok"] is True
+
+
+def test_a_backbone_tool_absent_from_the_catalog_is_a_catalog_defect():
+    """13 section 8.1 step 1: E_CATALOG_INVALID, not E_BACKBONE_UNKNOWN (T056)."""
+    catalog = make_catalog_doc([GATES])
+    with pytest.raises(selector.BackboneToolMissing) as raised:
+        selector.select(catalog, profile(), {}, {}, backbone="b", backbones={"b": ("cli:ghost",)})
+    assert raised.value.code == "E_CATALOG_INVALID" and "cli:ghost" in str(raised.value)

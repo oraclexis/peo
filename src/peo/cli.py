@@ -295,6 +295,17 @@ def _check_lists(doc: dict, keys: tuple[str, ...], what: str) -> None:
             raise ValueError(f"{what}: {key} must be a list of objects")
 
 
+def _check_profile(profile: dict) -> None:
+    """13 section 8.1: a profile that breaks its schema never reaches the Selector (exit 2)."""
+    from peo.validate import load_schema
+    from peo.validate import validate as validate_schema
+    errors = validate_schema(profile, load_schema("profile"))
+    if errors:
+        first = errors[0]
+        raise ValueError(f"invalid profile at {first.path or '/'}: {first.message}"
+                         + (f" (+{len(errors) - 1} more)" if len(errors) > 1 else ""))
+
+
 def select_command(args: argparse.Namespace) -> int:
     command = "select"
 
@@ -323,6 +334,7 @@ def select_command(args: argparse.Namespace) -> int:
         answers = _read_object(sys.stdin.read(MAX_JSON + 1).encode(), "answers") \
             if args.answers == "-" else {}
         _check_lists(profile, ("present_tools", "components"), "profile")
+        _check_profile(profile)
         _check_lists(declared, ("plugins", "mcp_servers"), "declarations")
     except ValueError as exc:
         return fail("E_USAGE", str(exc), EXIT_USAGE)
@@ -345,6 +357,8 @@ def select_command(args: argparse.Namespace) -> int:
         return fail(exc.code, str(exc), EXIT_SELECTION_IMPOSSIBLE)
     except selector.BackboneUnknown as exc:
         return fail(exc.code, str(exc), EXIT_USAGE)
+    except selector.BackboneToolMissing as exc:
+        return fail(exc.code, str(exc), EXIT_ERROR)
     except selector.TooManyCandidates as exc:
         return fail(exc.code, str(exc), EXIT_ERROR)
     if not selection["ok"]:

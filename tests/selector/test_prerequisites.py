@@ -56,3 +56,18 @@ def test_a_bare_component_placeholder_on_the_root_is_met():
     cat = make_catalog_doc([tool("cli:r", [], prerequisites=[{"check": "path:{component:root}", "blocking": True}])])
     prof = profile(components=[{"id": "root", "path": ".", "languages": ["ts"]}])
     assert selector.prerequisites(cat, cat.entries["cli:r"], prof, set())[0].status == "met"
+
+
+def test_a_parent_directory_segment_is_not_corrupted_by_the_component_resolution():
+    odd = tool("cli:odd", [], prerequisites=[{"check": "path:../shared/lib", "blocking": False}])
+    catalog = make_catalog_doc([odd])
+    got = selector.prerequisites(catalog, catalog.entries["cli:odd"], profile(), set())
+    assert got[0].check == "path:../shared/lib"
+
+
+def test_a_non_blocking_unmet_prerequisite_never_gets_a_fix_action():
+    soft = tool("cli:soft", [], prerequisites=[
+        {"check": "bin:x", "fix": "cli:x", "hint": "install x", "blocking": False}])
+    catalog = make_catalog_doc([soft, tool("cli:x", [])])
+    got = selector.prerequisites(catalog, catalog.entries["cli:soft"], profile(), set())
+    assert (got[0].action, got[0].fix) == ("hint", None)

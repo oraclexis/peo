@@ -13,7 +13,7 @@ EXAMPLES = ROOT / "docs" / "design" / "spec" / "schemas" / "examples"
 
 
 def tool(ref: str, provides=(), requires=(), conflicts=(), status="conditional", any_=(), all_=(),
-         not_=(), tokens=0, hooks=(), network="none", prerequisites=(), detect=None) -> tuple[str, dict]:
+         not_=(), tokens=0, hooks=(), network="none", prerequisites=(), detect=None, reuse_only=False) -> tuple[str, dict]:
     """One catalog entry as `catalog.load` would give it; only the fields the Selector reads."""
     kind, _, name = ref.partition(":")
     doc: dict = {"id": name, "kind": kind, "status": status, "capabilities": {"provides": list(provides)},
@@ -24,6 +24,8 @@ def tool(ref: str, provides=(), requires=(), conflicts=(), status="conditional",
                  "cost": {"context_static_tokens": tokens}}
     if detect:
         doc["detect"] = detect
+    if reuse_only:
+        doc["selection"]["reuse_only"] = True
     return ref, doc
 
 

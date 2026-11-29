@@ -56,3 +56,13 @@ def test_a_huge_repeat_count_is_an_expression_error_not_a_crash():
         expr.parse("profile.x matches 'a{99999999999}'")
     with pytest.raises(expr.ExprError):
         expr.parse("profile.x matches 'x{4294967296}'")
+
+
+@pytest.mark.parametrize("pattern", ["a{0,8}" * 8 + "b", "(?:a{1,8}|b){8}c", "(a{1,8}){4}(b{1,8}){4}c"])
+def test_the_worst_accepted_pattern_stays_fast_on_the_longest_input(pattern):
+    """13 section 3: heuristic bound, measured; a 512 character input must not hang (T053)."""
+    import time
+    node = expr.parse(f"profile.x matches '{pattern}'")
+    start = time.perf_counter()
+    assert expr.evaluate(node, {"profile": {"x": "a" * 512}}) is False
+    assert time.perf_counter() - start < 2.0

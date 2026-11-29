@@ -1,5 +1,7 @@
 """Present tools: the profile plus the tracked declarations recognised by [detect] (research D9)."""
 
+import pytest
+
 from peo import selector
 
 from .conftest import make_catalog_doc, profile, tool
@@ -51,3 +53,14 @@ def test_a_server_of_the_real_inventory_output_is_recognised_by_its_tool_ref():
               "transport": "stdio", "args_hint": None, "tool_ref": "mcp:serena"}
     assert list(selector.present_tools(CATALOG, profile(), {"plugins": [], "mcp_servers": [server]})) == [
         "mcp:serena"]
+
+
+def test_an_alternative_backbone_found_by_discovery_is_a_conflict_too():
+    """13 section 8.1 step 3: declared or listed in profile.present_tools, same rule (T041)."""
+    prof = profile(present_tools=[{"ref": "claude-plugin:superpowers", "evidence": ".claude/settings.json"},
+                                  {"ref": "cli:playwright", "evidence": "package.json"}])
+    assert list(selector.present_tools(CATALOG, prof, declared())) == ["cli:playwright"]
+    assert selector.declared_backbones(CATALOG, declared(), prof) == ["claude-plugin:superpowers"]
+    assert selector.declared_backbones(CATALOG, declared()) == []
+    with pytest.raises(selector.BackboneConflict):
+        selector.select(CATALOG, prof, {}, declared(), backbone="none", backbones={"none": ()})

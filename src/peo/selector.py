@@ -5,6 +5,7 @@ justified selection of 13 section 8.4. Not imported by gate.py or context.py.
 """
 
 import math
+import posixpath
 import re
 from functools import cache
 from typing import NamedTuple
@@ -34,6 +35,11 @@ class BackboneConflict(SelectorError):
 
 class BackboneUnknown(SelectorError):
     code = "E_BACKBONE_UNKNOWN"
+
+
+class BackboneToolMissing(SelectorError):
+    """A tool of the backbone is not in the catalog: a catalog defect, not a usage error."""
+    code = "E_CATALOG_INVALID"
 
 
 class TooManyCandidates(SelectorError):
@@ -127,16 +133,20 @@ def _declared_refs(catalog: Catalog, declared: dict) -> dict[str, str]:
     return found
 
 
-def declared_backbones(catalog: Catalog, declared: dict) -> list[str]:
-    return sorted(ref for ref in _declared_refs(catalog, declared)
-                  if catalog.entries[ref]["status"] == "backbone-alt")
+def declared_backbones(catalog: Catalog, declared: dict, profile: dict | None = None) -> list[str]:
+    """Alternative backbones, declared or listed by Discovery (13 section 8.1 step 3)."""
+    found = set(_declared_refs(catalog, declared))
+    found |= {item["ref"] for item in (profile or {}).get("present_tools", [])
+              if isinstance(item, dict) and item.get("ref") in catalog.entries}
+    return sorted(ref for ref in found if catalog.entries[ref]["status"] == "backbone-alt")
 
 
 def present_tools(catalog: Catalog, profile: dict, declared: dict) -> dict[str, str]:
     """Tools already there: Discovery's list plus tracked declarations (13 section 8.1, step 3)."""
     found: dict[str, str] = {}
     for item in profile.get("present_tools", []):
-        if isinstance(item, dict) and item.get("ref") in catalog.entries:
+        if isinstance(item, dict) and item.get("ref") in catalog.entries \
+                and catalog.entries[item["ref"]]["status"] != "backbone-alt":
             found[item["ref"]] = str(item.get("evidence", ""))
     for ref, evidence in _declared_refs(catalog, declared).items():
         if catalog.entries[ref]["status"] != "backbone-alt":
@@ -162,12 +172,15 @@ def prerequisites(catalog: Catalog, entry: dict, profile: dict, present) -> list
         def one(m: re.Match) -> str:
             path = _component_path(components, m.group(1))
             return m.group(0) if path is None else path
-        return re.sub(r"\{component:([^}]+)\}", one, check).replace("./", "")
+        return re.sub(r"\{component:([^}]+)\}", one, check)
 
     out = []
     for item in entry.get("prerequisites", []):
         check = resolve(item["check"])
         kind, _, arg = check.partition(":")
+        if kind == "path" and arg:
+            arg = posixpath.normpath(arg)     # "./vendor" -> "vendor"; "../x" stays as it is
+            check = f"path:{arg}"
         if kind == "bin":
             met = arg in binaries
         elif kind == "path":
@@ -177,10 +190,11 @@ def prerequisites(catalog: Catalog, entry: dict, profile: dict, present) -> list
                 (comp.get("runtime") or {}).get("value") == "host" for comp in components)
         else:
             met = False
-        action = "none" if met else "fix" if "fix" in item else "hint" if "hint" in item else "none"
+        blocking = item.get("blocking", True)
+        action = ("none" if met else "fix" if "fix" in item and blocking
+                  else "hint" if "hint" in item else "none")
         out.append(Prerequisite(check, "met" if met else "unmet", action,
-                                item["fix"] if action == "fix" else None,
-                                item.get("blocking", True)))
+                                item["fix"] if action == "fix" else None, blocking))
     return out
 
 
@@ -209,6 +223,10 @@ def _clash_map(catalog: Catalog) -> dict[str, set[str]]:
     return clash
 
 
+def _reuse_only(doc: dict) -> bool:
+    return doc.get("selection", {}).get("reuse_only") is True
+
+
 def _first_false(texts: list[str], ctx: dict, want: bool) -> str | None:
     for text in texts:
         if expr.holds(_parsed(text), ctx) is want:
@@ -220,7 +238,7 @@ def select(catalog: Catalog, profile: dict, answers: dict, declared: dict, *,
            backbone: str | None = None, backbones: dict | None = None) -> dict:
     """The selection of 13 section 8.4 for one project; raises SelectorError subclasses."""
     backbones = BACKBONES if backbones is None else backbones
-    alternatives = declared_backbones(catalog, declared)
+    alternatives = declared_backbones(catalog, declared, profile)
     answer = answers.get("q.backbone_conflict")
     if alternatives and answer is None:
         raise BackboneConflict(alternatives)
@@ -230,7 +248,7 @@ def select(catalog: Catalog, profile: dict, answers: dict, declared: dict, *,
     tools = tuple(backbones[chosen_id])
     absent = [t for t in tools if t not in catalog.entries]
     if absent:
-        raise BackboneUnknown(f"backbone tool absent from the catalog: {', '.join(absent)}")
+        raise BackboneToolMissing(f"backbone tool absent from the catalog: {', '.join(absent)}")
 
     present = present_tools(catalog, profile, declared)
     docs = catalog.entries
@@ -263,6 +281,8 @@ def select(catalog: Catalog, profile: dict, answers: dict, declared: dict, *,
             rejected[ref] = ("STATUS", f"status {status}")
         elif status == "backbone-alt":
             rejected[ref] = ("BACKBONE_EXCLUSIVE", "alternative backbone")
+        elif ref not in present and _reuse_only(doc):
+            rejected[ref] = ("STATUS", "reuse only")
         elif ref in present:
             covers = [c for c in provides if c in wanted and present_cover.get(c) == ref]
             if covers:
@@ -296,7 +316,7 @@ def select(catalog: Catalog, profile: dict, answers: dict, declared: dict, *,
     def usable(ref: str) -> bool:
         doc = docs.get(ref)
         return doc is not None and doc["status"] not in ("rejected", "watch", "backbone-alt") \
-            and ref not in blocked
+            and not _reuse_only(doc) and ref not in blocked
 
     def direct(ref: str) -> list[str]:
         fixes = [p.fix for p in prereq_of.get(ref, []) if p.action == "fix" and p.fix]

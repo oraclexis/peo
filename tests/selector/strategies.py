@@ -31,7 +31,9 @@ def worlds(draw, max_tools: int = 9):
     for j, cap in enumerate(draw(st.lists(st.sampled_from(CAPS), max_size=5, unique=True))):
         rules.append(rule(f"r{j}", cap, draw(st.sampled_from(["hard", "soft"])),
                           when=draw(st.one_of(st.none(), st.sampled_from(FLAGS)))))
-    present = draw(st.lists(st.sampled_from(refs), max_size=2, unique=True))
+    # an alternative backbone found by Discovery is a conflict (13 section 8.1 step 3)
+    installable = [r for r, doc in entries if doc["status"] != "backbone-alt"]
+    present = draw(st.lists(st.sampled_from(installable), max_size=2, unique=True)) if installable else []
     prof = profile(present_tools=[{"ref": r, "evidence": "e"} for r in present],
                    f1=draw(st.booleans()), f2=draw(st.booleans()), f3=draw(st.booleans()))
     return entries, rules, prof
