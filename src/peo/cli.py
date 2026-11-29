@@ -371,8 +371,12 @@ def _selection_command(args: argparse.Namespace, command: str) -> int:
                    else f"{e.file}: {e.message}"} for e in exc.report.errors]
         _emit(args, envelope(command, False, errors=errors), None)
         return EXIT_ERROR
+    from peo import questions
+    try:
+        questions.validate_answers(catalog.questions, answers, catalog.answers)
+    except questions.AnswerError as exc:
+        return fail(exc.code, str(exc), EXIT_USAGE)
     if command == "questions":
-        from peo import questions
         data = questions.ask(catalog, profile, answers, declared, root)
         count = len(data["questions"])
         _emit(args, envelope(command, True, data), f"round {data['round']}: {count} question(s)")

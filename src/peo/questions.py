@@ -5,6 +5,7 @@ resolves their texts, `validate_answers` checks the answers that `peo questions`
 share. The caller (cli.py) reads the profile, the catalog and the answers.
 """
 
+import json
 import re
 import unicodedata
 from pathlib import Path
@@ -172,3 +173,37 @@ def ask(catalog: Catalog, profile: dict, answers: dict, declared: dict,
         if question["kind"] == "text" and intro:
             question["recommendation"] = intro
     return {"round": current, "questions": shown, "defaulted": [], "open": [], "inputs": {}}
+
+
+def _name(qid: object) -> str:
+    return json.dumps(str(qid)[:80])[1:-1]            # escaped: a key cannot fake a message line
+
+
+def validate_answers(bank, answers: dict, read: frozenset[str] | set[str] = frozenset()) -> None:
+    """Raise AnswerError unless every answer fits the bank (research D7); never echoes a value.
+
+    `read` holds the answer ids that catalog expressions read: a question of 13 section 7.2 that
+    the bank does not carry yet is still a known identifier, checked as a boolean or a text.
+    """
+    by_id = {q["id"]: q for q in bank}
+    for key, value in answers.items():
+        if key == RESERVED:
+            if not (isinstance(value, dict) and all(
+                    isinstance(v, str) and FINGERPRINT.match(v) for v in value.values())):
+                raise AnswerError(RESERVED, "must map question identifiers to fingerprints")
+            continue
+        question = by_id.get(key)
+        if question is None and key not in read:
+            raise AnswerError(_name(key), "not a question of the catalog")
+        kind = question["kind"] if question else ("confirm" if isinstance(value, bool) else "text")
+        if kind == "confirm":
+            ok = isinstance(value, bool)
+        elif kind == "text":
+            ok = (isinstance(value, str) and 0 < len(value) <= MAX_TEXT
+                  and clean_text(value, MAX_TEXT + 1) == value)
+        elif key == "q.backbone_conflict":      # the Selector decides which backbone exists
+            ok = isinstance(value, str) and 0 < len(value) <= 200
+        else:
+            ok = isinstance(value, str) and value in [str(o["value"]) for o in question["options"]]
+        if not ok:
+            raise AnswerError(_name(key), f"not a valid {kind} answer")

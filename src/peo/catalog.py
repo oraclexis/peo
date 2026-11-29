@@ -396,6 +396,7 @@ class Catalog:
     entries: dict[str, dict]            # "<kind>:<id>" -> TOML document, sorted by reference
     questions: tuple[dict, ...]
     reads: frozenset[str] = frozenset()  # `profile.…` paths read by any expression
+    answers: frozenset[str] = frozenset()  # answer ids read by any expression
 
 
 class CatalogInvalid(Exception):
@@ -440,4 +441,4 @@ def load(path: str | Path, today: date | None = None) -> Catalog:
         raise CatalogInvalid(report)
     return Catalog(capabilities=dict(run.capability_docs), rules=tuple(run.rule_docs),
                    entries=dict(sorted(run.entry_docs.items())), questions=tuple(run.question_docs),
-                   reads=frozenset(run.reads))
+                   reads=frozenset(run.reads), answers=frozenset(run.answers))
