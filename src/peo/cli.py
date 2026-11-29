@@ -95,6 +95,18 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--declared", metavar="FILE",
                            help="tracked declarations as JSON (output of inventory.declared)")
             continue
+        if name == "questions":
+            p = sub.add_parser(name, help="questions still to ask (spec 11, section 2.1)")
+            p.add_argument("--project", metavar="DIR", default=argparse.SUPPRESS,
+                           help="project root (also gives README.md for q.mission)")
+            p.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
+                           help="print the JSON envelope on stdout")
+            p.add_argument("--profile", metavar="FILE",
+                           help="profile JSON (default: <project>/.peo/profile.json)")
+            p.add_argument("--answers", metavar="-", help="answers as a JSON object on stdin")
+            p.add_argument("--declared", metavar="FILE",
+                           help="tracked declarations as JSON (output of inventory.declared)")
+            continue
         if name == "catalog":
             p = sub.add_parser(name, help="validate a catalog (spec 11, section 2.4)")
             actions = p.add_subparsers(dest="catalog_command", metavar="ACTION")
@@ -307,7 +319,15 @@ def _check_profile(profile: dict) -> None:
 
 
 def select_command(args: argparse.Namespace) -> int:
-    command = "select"
+    return _selection_command(args, "select")
+
+
+def questions_command(args: argparse.Namespace) -> int:
+    return _selection_command(args, "questions")
+
+
+def _selection_command(args: argparse.Namespace, command: str) -> int:
+    """`peo select` and `peo questions` read the same inputs (spec 11, section 2.1)."""
 
     def fail(code: str, message: str, exit_code: int, data: dict | None = None) -> int:
         error = {"code": code, "message": message}
@@ -351,6 +371,12 @@ def select_command(args: argparse.Namespace) -> int:
                    else f"{e.file}: {e.message}"} for e in exc.report.errors]
         _emit(args, envelope(command, False, errors=errors), None)
         return EXIT_ERROR
+    if command == "questions":
+        from peo import questions
+        data = questions.ask(catalog, profile, answers, declared, root)
+        count = len(data["questions"])
+        _emit(args, envelope(command, True, data), f"round {data['round']}: {count} question(s)")
+        return EXIT_OK
     try:
         selection = selector.select(catalog, profile, answers, declared)
     except selector.BackboneConflict as exc:
@@ -395,6 +421,8 @@ def main(argv: list[str] | None = None) -> int:
         return catalog_command(args)
     if args.command == "select":
         return select_command(args)
+    if args.command == "questions":
+        return questions_command(args)
     return _not_implemented(args.command, args)
 
 
