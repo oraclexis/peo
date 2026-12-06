@@ -1,0 +1,23 @@
+name: tracking-report
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    continue-on-error: true # informational only: never fails the workflow
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Export the Backlog.md board to the job summary
+        run: |
+          npm install -g backlog.md@1.57.4
+          backlog board export board.md --force
+          cat board.md >> "$GITHUB_STEP_SUMMARY"
+        continue-on-error: true
