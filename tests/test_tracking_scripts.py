@@ -191,3 +191,15 @@ def test_up_does_not_take_a_dead_old_pid_file_for_a_running_server(repo, monkeyp
     (repo / ".git/tracking-run").mkdir()
     (repo / ".git/tracking-run/backlog.pid").write_text(f"{dead.pid}\n")
     assert "backlog already running" not in run(repo, "sh", "scripts/tracking/dashboards.sh", "up").stdout
+
+
+def test_up_survives_a_server_that_exits_at_once(repo, monkeypatch, tmp_path):
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    # ps fails as it does on Linux once the process is gone
+    for name, code in (("backlog", 0), ("npx", 0), ("uv", 0), ("ps", 1)):
+        (stubs / name).write_text(f"#!/bin/sh\nexit {code}\n")
+        (stubs / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{stubs}:{os.environ['PATH']}")
+    result = run(repo, "sh", "scripts/tracking/dashboards.sh", "up", check=False)
+    assert result.returncode == 0, result.stderr

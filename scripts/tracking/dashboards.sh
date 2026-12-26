@@ -22,7 +22,7 @@ start() { # name, command...
   if [ -f "$run/$name.pid" ] && ours "$run/$name.pid"; then
     echo "$name already running"; return
   fi
-  (cd "$root" && nohup "$@" >"$run/$name.log" 2>&1 & { echo $!; ps -o lstart= -p $!; } >"$run/$name.pid")
+  (cd "$root" && nohup "$@" >"$run/$name.log" 2>&1 & { echo $!; ps -o lstart= -p $! || :; } >"$run/$name.pid")
 }
 
 case "${1:-}" in
