@@ -2,16 +2,27 @@
 # dashboards.sh up|down: backlog browser, spec-view and claude-code-kanban, all on 127.0.0.1.
 set -eu
 root=$(git rev-parse --show-toplevel)
-run="$root/.git/tracking-run"
+run=$(cd "$root" && cd "$(git rev-parse --git-dir)" && pwd)/tracking-run
 KANBAN_VERSION=7.40.0
 mkdir -p "$run"
 
+# A pid file holds the pid and its start time: a reused pid does not match.
+ours() { # pidfile
+  pid=$(sed -n 1p "$1")
+  [ -n "$pid" ] && [ -n "$(sed -n 2p "$1")" ] && [ "$(ps -o lstart= -p "$pid" 2>/dev/null)" = "$(sed -n 2p "$1")" ]
+}
+
+tree() { # pid -> pid and all its descendants
+  echo "$1"
+  for child in $(pgrep -P "$1"); do tree "$child"; done
+}
+
 start() { # name, command...
   name=$1; shift
-  if [ -f "$run/$name.pid" ] && kill -0 "$(cat "$run/$name.pid")" 2>/dev/null; then
+  if [ -f "$run/$name.pid" ] && ours "$run/$name.pid"; then
     echo "$name already running"; return
   fi
-  (cd "$root" && nohup "$@" >"$run/$name.log" 2>&1 & echo $! >"$run/$name.pid")
+  (cd "$root" && nohup "$@" >"$run/$name.log" 2>&1 & { echo $!; ps -o lstart= -p $!; } >"$run/$name.pid")
 }
 
 case "${1:-}" in
@@ -35,10 +46,8 @@ uvicorn.run(create_app(root, _resolve_config(root)), host='127.0.0.1', port=8080
   down)
     for f in "$run"/*.pid; do
       [ -f "$f" ] || continue
-      pid=$(cat "$f")
-      # npx and uv spawn children: stop the process group leader and its children.
-      pkill -P "$pid" 2>/dev/null || true
-      kill "$pid" 2>/dev/null || true
+      # collect the whole tree before killing: children of a dead parent are reparented
+      if ours "$f"; then kill $(tree "$pid") 2>/dev/null || true; fi
       rm -f "$f"
     done
     echo "stopped"

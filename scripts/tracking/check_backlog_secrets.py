@@ -8,13 +8,15 @@ import subprocess
 import sys
 
 RULES = {
-    "absolute path": r"/(?:Users|home|root|var|etc|opt|private)/[\w.-]+",
+    "absolute path": r"/(?:Users|home|root|var|etc|opt|private)/[\w.-]+\S*",
     "URL": r"https?://\S+",
-    "IPv4": r"\b\d{1,3}(?:\.\d{1,3}){3}\b",
+    "host": r"\b[\w-]+(?:\.[\w-]+)*\.(?:internal|corp|local|lan|intra)(?!\w|\.\w)",
+    "user@host": r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b",
+    "IPv4": r"\b(?!127\.0\.0\.1\b)\d{1,3}(?:\.\d{1,3}){3}\b",
     "token": r"\b(?:ghp|gho|ghs|github_pat|glpat|sk|xox[abp])[-_][A-Za-z0-9_-]{8,}",
     "cloud key": r"\bAKIA[0-9A-Z]{16}\b",
     "private key": r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
-    "credential assignment": r"(?i)\b(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S{6,}",
+    "credential assignment": r"(?i:\b(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S{6,})",
 }
 
 
@@ -27,8 +29,10 @@ def git(*args: str) -> str:
 
 def main() -> int:
     bad = []
-    staged = git("diff", "--cached", "--name-only", "--diff-filter=AM", "--", "backlog/")
-    for path in staged.split("\n"):
+    staged = git(
+        "diff", "--cached", "--name-only", "-z", "--no-renames", "--diff-filter=d", "--", "backlog/"
+    )
+    for path in staged.split("\0"):
         if not path:
             continue
         for n, line in enumerate(git("show", f":{path}").splitlines(), 1):

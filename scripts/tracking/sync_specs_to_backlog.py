@@ -11,9 +11,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from check_backlog_secrets import RULES  # noqa: E402 - sibling script, one rule list for both
+
 FIRST_FEATURE = 12
 LINE = re.compile(r"^- \[([ xX])\] (T\d{3}[a-z]?)\b\s*(.*)$")
-SENSITIVE = re.compile(r"/Users/|/home/|https?://|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b(?:ghp|gho|sk|xox[bp])[-_][A-Za-z0-9]{8,}")
+SENSITIVE = re.compile("|".join(RULES.values()))
 TITLE_MAX = 100
 
 
@@ -23,30 +26,38 @@ def clean(text: str) -> str:
     return text if len(text) <= TITLE_MAX else text[: TITLE_MAX - 1].rstrip() + "…"
 
 
+def recent(feature: str) -> bool:
+    number = feature.split("-")[0]
+    return number.isdigit() and int(number) >= FIRST_FEATURE
+
+
 def spec_tasks(root: Path):
     for tasks in sorted(root.glob("specs/*/tasks.md")):
         feature = tasks.parent.name
-        recent = feature.split("-")[0].isdigit() and int(feature.split("-")[0]) >= FIRST_FEATURE
         for raw in tasks.read_text(encoding="utf-8").splitlines():
             m = LINE.match(raw)
             if not m:
                 continue
-            done = m.group(1) != " "
-            if recent or not done:
-                yield feature, m.group(2), clean(m.group(3)), done
+            yield feature, m.group(2), clean(m.group(3)), m.group(1) != " "
 
 
 def existing(root: Path):
     found = {}
-    for f in (root / "backlog" / "tasks").glob("*.md"):
+    # moved tasks still exist; tasks/ is read last so it wins
+    live = root / "backlog" / "tasks"
+    folders = ("archive/tasks", "completed", "tasks")
+    for f in (f for d in folders for f in (root / "backlog" / d).glob("*.md")):
         head = re.match(r"---\n(.*?)\n---\n", f.read_text(encoding="utf-8"), re.S).group(1)
         title = re.search(r"^title:[ \t]*(?:>-?[ \t]*\n[ \t]+)?(.*)$", head, re.M)  # folded scalars
         status = re.search(r"^status: (.*)$", head, re.M)
         tid = re.search(r"^id: (.*)$", head, re.M)
-        labels = re.findall(r"^  - (.*)$", head, re.M)
+        block = re.search(r"^labels:\n((?:  - .*(?:\n|$))+)", head, re.M)
+        labels = re.findall(r"^  - (.*)$", block.group(1), re.M) if block else []
         if title and status and tid and labels:
             key = (labels[0].strip("'\""), title.group(1).strip("'\"").split(" ")[0])
-            found[key] = (tid.group(1).strip(), status.group(1).strip("'\""))
+            # a moved task is closed for the sync: never edited, never recreated
+            state = status.group(1).strip("'\"") if f.parent == live else "Done"
+            found[key] = (tid.group(1).strip(), state)
     return found
 
 
@@ -68,6 +79,8 @@ def main() -> int:
     for feature, tid, text, done in spec_tasks(root):
         status = "Done" if done else "To Do"
         cur = have.get((feature, tid))
+        if cur is None and done and not recent(feature):
+            continue  # finished before tracking started
         if cur is None:
             print(f"create {feature} {tid} [{status}] {text}")
             n["create"] += 1

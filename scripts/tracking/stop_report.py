@@ -3,6 +3,7 @@
 
 Never blocks: every path exits 0.
 """
+import json
 import re
 import sys
 from collections import Counter
@@ -25,9 +26,10 @@ def main() -> None:
             bare.append(re.search(r"^id: (.*)$", text, re.M).group(1))
     order = ("To Do", "In Progress", "Review", "Done")
     line = " | ".join(f"{s}: {counts.get(s, 0)}" for s in order)
-    print(f"[tracking] {line}", file=sys.stderr)
+    message = f"[tracking] {line}"
     if bare:
-        print(f"[tracking] In Progress without notes: {', '.join(bare)}", file=sys.stderr)
+        message += f"\n[tracking] In Progress without notes: {', '.join(bare)}"
+    print(json.dumps({"systemMessage": message}))  # a Stop hook's stderr is hidden on exit 0
 
 
 if __name__ == "__main__":

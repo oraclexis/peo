@@ -15,7 +15,7 @@ Les features antérieures à 012 (001 à 011) sont terminées et hors suivi : se
 
 La synchro est à sens unique : `tasks.md` vers Backlog. Une case cochée met la tâche à Done. In Progress et Review n'existent que dans Backlog, et la synchro ne rétrograde jamais un statut. Chaque tâche porte l'identifiant d'origine (`T041`) dans son titre et la feature en label.
 
-Le dépôt est public : `backlog/` l'est aussi. Aucun hôte, IP, URL interne, token ni chemin absolu dans les tâches ou les notes (règle dans `CLAUDE.md`). La synchro masque ces valeurs dans les titres, et un garde pre-commit limité à `backlog/` refuse un commit qui en contient.
+Le dépôt est public : `backlog/` l'est aussi. Aucun hôte, IP, URL interne, token ni chemin absolu dans les tâches ou les notes (règle dans `CLAUDE.md`). La synchro masque ces valeurs dans les titres (hôtes reconnus : `*.internal`, `*.corp`, `*.local`, `*.lan`, `*.intra` et `user@domaine`), et un garde pre-commit limité à `backlog/` refuse un commit qui en contient.
 
 ## Commandes
 
@@ -27,7 +27,7 @@ Le dépôt est public : `backlog/` l'est aussi. Aucun hôte, IP, URL interne, to
 | `sh scripts/tracking/install_hooks.sh` | Installe le garde pre-commit sur `backlog/` (idempotent) |
 | `backlog board view` | Kanban dans le terminal |
 
-Le hook `Stop` du projet (`scripts/tracking/stop_report.py`) affiche les comptes par statut et signale les tâches In Progress sans note. Il sort toujours avec le code 0. Dans `.claude/settings.json`, ce fichier est suivi avec `skip-worktree` : le hook est actif en local mais n'est pas commité.
+Le hook `Stop` du projet (`scripts/tracking/stop_report.py`) affiche (`systemMessage`) les comptes par statut et signale les tâches In Progress sans note. Il sort toujours avec le code 0. Dans `.claude/settings.json`, ce fichier est suivi avec `skip-worktree` : le hook est actif en local mais n'est pas commité.
 
 ## Ports (tous sur 127.0.0.1)
 
