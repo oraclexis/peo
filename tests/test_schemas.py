@@ -14,7 +14,8 @@ PKG = ROOT / "src" / "peo" / "schemas"
 PREFIX_TO_SCHEMA = [("profile", "profile"), ("selection", "selection"), ("plan", "plan"),
                     ("lock", "lock"), ("history", "history-event"), ("peo.", "peo-config"),
                     ("tool.", "tool-entry"), ("inventory", "inventory"),
-                    ("status", "status")]
+                    ("status", "status"), ("questions", "questions"),
+                    ("answers", "answers")]
 
 
 def schema_for(name: str) -> dict:

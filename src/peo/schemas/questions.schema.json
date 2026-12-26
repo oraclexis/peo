@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peo.dev/schemas/questions.schema.json",
+  "title": "Output of peo questions (data field)",
+  "description": "At most 4 questions per round and at most 4 options per question (spec 13 section 7.3); the subset validator has no maxItems, so peo.questions enforces both and its tests check them.",
+  "type": "object",
+  "required": ["round", "questions", "defaulted", "open", "inputs"],
+  "additionalProperties": false,
+  "properties": {
+    "round": {"type": "integer", "minimum": 0},
+    "questions": {"type": "array", "items": {"$ref": "#/$defs/question"}},
+    "defaulted": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "value": {"$ref": "#/$defs/answer"}
+        }
+      }
+    },
+    "open": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+    "inputs": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^q\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$"},
+    "answer": {"oneOf": [{"type": "boolean"}, {"type": "string"}]},
+    "question": {
+      "type": "object",
+      "required": ["id", "round", "kind", "text", "feeds", "options"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "round": {"type": "integer", "minimum": 1},
+        "kind": {"enum": ["confirm", "choice", "text"]},
+        "text": {"type": "string", "pattern": "^[\\s\\S]+$"},
+        "feeds": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["value", "label", "recommended"],
+            "additionalProperties": false,
+            "properties": {
+              "value": {"type": "string"},
+              "label": {"type": "string"},
+              "detail": {"type": "string"},
+              "recommended": {"type": "boolean"}
+            }
+          }
+        },
+        "recommendation": {"type": "string"},
+        "previous": {"$ref": "#/$defs/answer"}
+      }
+    }
+  }
+}
